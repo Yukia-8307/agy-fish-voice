@@ -6,9 +6,13 @@ export const DATA_DIR = path.join(os.homedir(), '.gemini', 'agy-fish-voice');
 export const CONFIG_PATH = path.join(DATA_DIR, 'config.json');
 export const STATE_PATH = path.join(DATA_DIR, 'state.json');
 export const LAST_PLAY_PATH = path.join(DATA_DIR, 'last-play.json');
+export const HISTORY_PATH = path.join(DATA_DIR, 'history.json');
 export const PLAYER_PID_PATH = path.join(DATA_DIR, 'player.pid');
+export const WIDGET_POS_PATH = path.join(DATA_DIR, 'widget-pos.json');
 export const CACHE_DIR = path.join(DATA_DIR, 'cache');
+export const EXPORTS_DIR = path.join(DATA_DIR, 'exports');
 export const JOBS_DIR = path.join(DATA_DIR, 'jobs');
+export const MAX_HISTORY_ITEMS = 100;
 
 export const DEFAULT_CONFIG = Object.freeze({
   enabled: true,
@@ -27,6 +31,11 @@ export const DEFAULT_CONFIG = Object.freeze({
   skipCodeBlocks: true,
   proxy: 'auto',
   interruptPrevious: true,
+  floatingSpeaker: true,
+  hotkey: 'Alt+S',
+  hotkeyAction: 'pause',
+  readSelectionHotkey: 'Alt+R',
+  autoEmotionTags: true,
 });
 
 export function normalizeSavedVoices(list) {
@@ -57,6 +66,7 @@ export function normalizeSavedVoices(list) {
 export function ensureDataDirs() {
   fs.mkdirSync(DATA_DIR, { recursive: true });
   fs.mkdirSync(CACHE_DIR, { recursive: true });
+  fs.mkdirSync(EXPORTS_DIR, { recursive: true });
   fs.mkdirSync(JOBS_DIR, { recursive: true });
 }
 
@@ -93,6 +103,11 @@ export function normalizeConfig(raw = {}) {
     skipCodeBlocks: src.skipCodeBlocks !== false,
     proxy: String(src.proxy ?? DEFAULT_CONFIG.proxy).trim() || 'auto',
     interruptPrevious: src.interruptPrevious !== false,
+    floatingSpeaker: src.floatingSpeaker !== false,
+    hotkey: String(src.hotkey ?? DEFAULT_CONFIG.hotkey).trim() || 'Alt+S',
+    hotkeyAction: String(src.hotkeyAction || 'pause').toLowerCase() === 'stop' ? 'stop' : 'pause',
+    readSelectionHotkey: String(src.readSelectionHotkey ?? DEFAULT_CONFIG.readSelectionHotkey).trim() || 'Alt+R',
+    autoEmotionTags: src.autoEmotionTags !== false,
   };
 }
 
@@ -218,9 +233,10 @@ export function writeJsonSafe(filePath, data) {
   fs.renameSync(tmpPath, filePath);
 }
 
-export function pruneCache(maxFiles = 30, maxAgeMs = 24 * 60 * 60 * 1000) {
+export function pruneCache(maxFiles = MAX_HISTORY_ITEMS, maxAgeMs = 7 * 24 * 60 * 60 * 1000) {
   try {
     if (!fs.existsSync(CACHE_DIR)) return;
+    const cap = Math.min(MAX_HISTORY_ITEMS, Math.max(1, Number(maxFiles) || MAX_HISTORY_ITEMS));
     const now = Date.now();
     const files = fs.readdirSync(CACHE_DIR)
       .filter((name) => /^tts_.*\.(?:mp3|wav|opus)$/i.test(name))
@@ -231,9 +247,100 @@ export function pruneCache(maxFiles = 30, maxAgeMs = 24 * 60 * 60 * 1000) {
       })
       .sort((a, b) => b.mtimeMs - a.mtimeMs);
     for (let i = 0; i < files.length; i += 1) {
-      if (i >= maxFiles || (now - files[i].mtimeMs) > maxAgeMs) {
+      if (i >= cap || (now - files[i].mtimeMs) > maxAgeMs) {
         try { fs.unlinkSync(files[i].full); } catch {}
       }
     }
   } catch {}
+}
+
+export function readHistory(maxItems = MAX_HISTORY_ITEMS) {
+  const cap = Math.min(MAX_HISTORY_ITEMS, Math.max(1, Number(maxItems) || MAX_HISTORY_ITEMS));
+  const raw = readJsonSafe(HISTORY_PATH, []);
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((item) => item && typeof item === 'object' && typeof item.text === 'string' && item.text.trim())
+    .slice(0, cap)
+    .map((item) => ({
+      id: String(item.id || ''),
+      createdAt: String(item.createdAt || ''),
+      text: String(item.text || ''),
+      audioPath: String(item.audioPath || ''),
+      hasAudio: Boolean(item.audioPath && fs.existsSync(item.audioPath)),
+      model: String(item.model || ''),
+      referenceId: String(item.referenceId || ''),
+      voiceName: String(item.voiceName || ''),
+      bytes: Number(item.bytes) || 0,
+      source: String(item.source || ''),
+    }));
+}
+
+export function appendHistory(entry, maxItems = MAX_HISTORY_ITEMS) {
+  ensureDataDirs();
+  const cap = Math.min(MAX_HISTORY_ITEMS, Math.max(1, Number(maxItems) || MAX_HISTORY_ITEMS));
+  const list = readJsonSafe(HISTORY_PATH, []);
+  const arr = Array.isArray(list) ? list.filter((x) => x && typeof x === 'object') : [];
+  const item = {
+    id: entry.id || `hist_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
+    createdAt: entry.createdAt || new Date().toISOString(),
+    text: String(entry.text || '').trim(),
+    audioPath: String(entry.audioPath || ''),
+    model: String(entry.model || ''),
+    referenceId: String(entry.referenceId || ''),
+    voiceName: String(entry.voiceName || ''),
+    bytes: Number(entry.bytes) || 0,
+    source: String(entry.source || 'hook'),
+  };
+  if (!item.text) return null;
+  arr.unshift(item);
+  const dropped = arr.slice(cap);
+  for (const old of dropped) {
+    if (old?.audioPath && old.audioPath.startsWith(CACHE_DIR)) {
+      try { fs.unlinkSync(old.audioPath); } catch {}
+    }
+  }
+  const trimmed = arr.slice(0, cap);
+  writeJsonSafe(HISTORY_PATH, trimmed);
+  return item;
+}
+
+export function findCachedHistoryByText(text, referenceId = '') {
+  const norm = String(text || '').trim().replace(/\s+/g, ' ');
+  if (!norm) return null;
+  const targetRef = String(referenceId || '').trim();
+  const list = readHistory(MAX_HISTORY_ITEMS);
+  return list.find((item) => {
+    if (!item.hasAudio) return false;
+    const itemNorm = item.text.trim().replace(/\s+/g, ' ');
+    if (itemNorm !== norm) return false;
+    if (targetRef && item.referenceId && item.referenceId !== targetRef) return false;
+    return true;
+  }) || null;
+}
+
+export function deleteHistoryItem(id) {
+  const target = String(id || '').trim();
+  if (!target) return readHistory(MAX_HISTORY_ITEMS);
+  const raw = readJsonSafe(HISTORY_PATH, []);
+  const arr = Array.isArray(raw) ? raw : [];
+  const removed = arr.find((x) => x && x.id === target);
+  if (removed?.audioPath && removed.audioPath.startsWith(CACHE_DIR)) {
+    try { fs.unlinkSync(removed.audioPath); } catch {}
+  }
+  const next = arr.filter((x) => x && x.id !== target).slice(0, MAX_HISTORY_ITEMS);
+  writeJsonSafe(HISTORY_PATH, next);
+  return readHistory(MAX_HISTORY_ITEMS);
+}
+
+export function clearHistory() {
+  const raw = readJsonSafe(HISTORY_PATH, []);
+  if (Array.isArray(raw)) {
+    for (const item of raw) {
+      if (item?.audioPath && item.audioPath.startsWith(CACHE_DIR)) {
+        try { fs.unlinkSync(item.audioPath); } catch {}
+      }
+    }
+  }
+  writeJsonSafe(HISTORY_PATH, []);
+  return [];
 }
