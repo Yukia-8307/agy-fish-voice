@@ -9,6 +9,7 @@ import {
   CACHE_DIR,
   CONFIG_PATH,
   LAST_PLAY_PATH,
+  appendHistory,
   ensureDataDirs,
   maskApiKey,
   pruneCache,
@@ -46,6 +47,11 @@ const TOOLS = [
         maxChars: { type: 'integer', description: '单次自动朗读最大字数（30 ~ 2000，默认 400）' },
         skipCodeBlocks: { type: 'boolean', description: '自动朗读时是否跳过代码块（默认 true）' },
         interruptPrevious: { type: 'boolean', description: '新消息到达时是否打断上一条未播完的语音（默认 true）' },
+        floatingSpeaker: { type: 'boolean', description: '播放语音时是否显示桌面迷你悬浮小喇叭控制条（默认 true）' },
+        hotkey: { type: 'string', description: '全局快捷键，例如 Alt+S、Alt+M、Ctrl+Shift+S 或 none（禁用）' },
+        hotkeyAction: { type: 'string', enum: ['pause', 'stop'], description: '按下全局快捷键时的动作：pause（暂停/继续）或 stop（直接停止）' },
+        readSelectionHotkey: { type: 'string', description: '划词朗读全局快捷键，选中任意一段话按此键立即重播/朗读，例如 Alt+R 或 none（禁用）' },
+        autoEmotionTags: { type: 'boolean', description: '发送 TTS 前自动分析语境并插入 1~2 个 [emotion] 情绪标签（默认 true）' },
         proxy: { type: 'string', description: '代理设置：auto（自动读取环境变量/Windows 系统代理）、none（直连）或 http://127.0.0.1:7897' },
         apiKey: { type: 'string', description: '更新 Fish Audio API Key' },
         baseUrl: { type: 'string', description: '自定义 API Base URL（默认 https://api.fish.audio）' },
@@ -116,6 +122,11 @@ async function handleToolCall(name, args = {}) {
           maxChars: cfg.maxChars,
           skipCodeBlocks: cfg.skipCodeBlocks,
           interruptPrevious: cfg.interruptPrevious,
+          floatingSpeaker: cfg.floatingSpeaker,
+          hotkey: cfg.hotkey,
+          hotkeyAction: cfg.hotkeyAction,
+          readSelectionHotkey: cfg.readSelectionHotkey,
+          autoEmotionTags: cfg.autoEmotionTags,
           proxySetting: cfg.proxy,
           resolvedProxy: proxyInfo,
           lastPlay,
@@ -137,6 +148,11 @@ async function handleToolCall(name, args = {}) {
       'maxChars',
       'skipCodeBlocks',
       'interruptPrevious',
+      'floatingSpeaker',
+      'hotkey',
+      'hotkeyAction',
+      'readSelectionHotkey',
+      'autoEmotionTags',
       'proxy',
       'apiKey',
       'baseUrl',
@@ -162,6 +178,11 @@ async function handleToolCall(name, args = {}) {
           maxChars: next.maxChars,
           skipCodeBlocks: next.skipCodeBlocks,
           interruptPrevious: next.interruptPrevious,
+          floatingSpeaker: next.floatingSpeaker,
+          hotkey: next.hotkey,
+          hotkeyAction: next.hotkeyAction,
+          readSelectionHotkey: next.readSelectionHotkey,
+          autoEmotionTags: next.autoEmotionTags,
           proxy: next.proxy,
         },
         null,
@@ -198,10 +219,22 @@ async function handleToolCall(name, args = {}) {
         });
       } catch {}
     }
-    pruneCache(30);
+    pruneCache();
     const fileName = `tts_${Date.now().toString(36)}_${crypto.randomBytes(3).toString('hex')}${synth.ext}`;
     const audioPath = path.join(CACHE_DIR, fileName);
     fs.writeFileSync(audioPath, synth.buffer);
+
+    try {
+      appendHistory({
+        text: cleaned,
+        audioPath,
+        model: synth.model,
+        referenceId: synth.referenceId || '',
+        voiceName: args.referenceId === undefined ? cfg.voiceName : '',
+        bytes: synth.bytes,
+        source: 'mcp-speak',
+      });
+    } catch {}
 
     const startedAt = new Date().toISOString();
     writeJsonSafe(LAST_PLAY_PATH, {
@@ -221,6 +254,9 @@ async function handleToolCall(name, args = {}) {
       volume: cfg.volume,
       speed: cfg.speed,
       interruptPrevious: cfg.interruptPrevious,
+      floatingSpeaker: cfg.floatingSpeaker,
+      hotkey: cfg.hotkey,
+      hotkeyAction: cfg.hotkeyAction,
     })
       .then((playRes) => {
         writeJsonSafe(LAST_PLAY_PATH, {
