@@ -1,0 +1,1194 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fish Voice 面板</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #0f172a;
+      --bg-elev: rgba(30, 41, 59, 0.82);
+      --bg-soft: rgba(15, 23, 42, 0.58);
+      --border: rgba(148, 163, 184, 0.22);
+      --border-strong: rgba(56, 189, 248, 0.55);
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-2: #818cf8;
+      --success: #34d399;
+      --danger: #fb7185;
+      --warn: #fbbf24;
+      --shadow: 0 10px 30px rgba(2, 6, 23, 0.35);
+    }
+
+    @media (prefers-color-scheme: light) {
+      :root {
+        --bg: #f1f5f9;
+        --bg-elev: rgba(255, 255, 255, 0.92);
+        --bg-soft: rgba(241, 245, 249, 0.9);
+        --border: rgba(15, 23, 42, 0.12);
+        --border-strong: rgba(2, 132, 199, 0.55);
+        --text: #0f172a;
+        --muted: #64748b;
+        --accent: #0284c7;
+        --accent-2: #4f46e5;
+        --success: #059669;
+        --danger: #e11d48;
+        --warn: #d97706;
+        --shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+      }
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      padding: 14px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei UI", sans-serif;
+      font-size: 13px;
+      line-height: 1.5;
+      color: var(--text);
+      background:
+        radial-gradient(circle at top right, rgba(56, 189, 248, 0.14), transparent 45%),
+        radial-gradient(circle at bottom left, rgba(129, 140, 248, 0.14), transparent 45%),
+        var(--bg);
+      min-height: 100vh;
+    }
+
+    .container {
+      max-width: 760px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .card {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(12px);
+    }
+
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .logo-badge {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #0ea5e9, #6366f1);
+      display: grid;
+      place-items: center;
+      font-size: 18px;
+      color: #fff;
+      flex-shrink: 0;
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: 0.2px;
+    }
+
+    .brand p {
+      margin: 0;
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .switch-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: var(--bg-soft);
+      border: 1px solid var(--border);
+      cursor: pointer;
+      user-select: none;
+      font-weight: 600;
+      font-size: 12px;
+    }
+
+    .switch {
+      position: relative;
+      width: 34px;
+      height: 19px;
+      appearance: none;
+      background: rgba(148, 163, 184, 0.35);
+      border-radius: 999px;
+      outline: none;
+      cursor: pointer;
+      transition: background 0.18s;
+      margin: 0;
+    }
+
+    .switch::after {
+      content: "";
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      background: #fff;
+      transition: transform 0.18s;
+    }
+
+    .switch:checked {
+      background: var(--accent);
+    }
+
+    .switch:checked::after {
+      transform: translateX(15px);
+    }
+
+    .section-title {
+      margin: 0 0 10px 0;
+      font-size: 13px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .section-sub {
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--muted);
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 10px;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 10px;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .field label {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .input-row {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+
+    input[type="text"],
+    input[type="password"],
+    input[type="number"],
+    select,
+    textarea {
+      width: 100%;
+      padding: 7px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg-soft);
+      color: var(--text);
+      font-size: 12.5px;
+      font-family: inherit;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+
+    input:focus, select:focus, textarea:focus {
+      border-color: var(--border-strong);
+    }
+
+    textarea {
+      resize: vertical;
+      min-height: 58px;
+    }
+
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", Menlo, monospace;
+      font-size: 12px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      padding: 7px 11px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg-soft);
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.15s;
+    }
+
+    .btn:hover:not(:disabled) {
+      border-color: var(--border-strong);
+      transform: translateY(-0.5px);
+    }
+
+    .btn:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      color: #fff;
+      border-color: transparent;
+    }
+
+    .btn-danger {
+      color: var(--danger);
+    }
+
+    .btn-sm {
+      padding: 4px 8px;
+      font-size: 11.5px;
+      border-radius: 7px;
+    }
+
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 2px;
+    }
+
+    .chip {
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      border: 1px solid var(--border);
+      background: var(--bg-soft);
+      color: var(--muted);
+      cursor: pointer;
+    }
+
+    .chip:hover, .chip.active {
+      color: var(--text);
+      border-color: var(--border-strong);
+      background: rgba(56, 189, 248, 0.16);
+    }
+
+    .voice-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 8px;
+    }
+
+    .voice-item {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 9px 10px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg-soft);
+      transition: border-color 0.15s;
+    }
+
+    .voice-item.active {
+      border-color: var(--border-strong);
+      background: rgba(56, 189, 248, 0.1);
+    }
+
+    .voice-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .voice-name-wrap {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+      flex: 1;
+    }
+
+    .voice-name {
+      font-weight: 700;
+      font-size: 12.5px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 1px 6px;
+      border-radius: 999px;
+      font-size: 10.5px;
+      font-weight: 600;
+      background: rgba(148, 163, 184, 0.18);
+      color: var(--muted);
+    }
+
+    .badge-active {
+      background: rgba(52, 211, 153, 0.18);
+      color: var(--success);
+    }
+
+    .voice-id-line {
+      font-size: 11px;
+      color: var(--muted);
+      word-break: break-all;
+    }
+
+    .voice-actions {
+      display: flex;
+      gap: 5px;
+      flex-wrap: wrap;
+    }
+
+    .rename-row {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .slider-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    input[type="range"] {
+      flex: 1;
+      accent-color: var(--accent);
+    }
+
+    .check-row {
+      display: flex;
+      gap: 14px;
+      flex-wrap: wrap;
+      font-size: 12px;
+      color: var(--text);
+    }
+
+    .check-row label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+    }
+
+    .status-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%) translateY(20px);
+      opacity: 0;
+      pointer-events: none;
+      padding: 8px 14px;
+      border-radius: 999px;
+      background: #0f172a;
+      color: #f8fafc;
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      font-size: 12px;
+      font-weight: 600;
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.35);
+      transition: all 0.2s ease;
+      z-index: 99;
+      max-width: 90vw;
+      text-align: center;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    .toast.err {
+      border-color: rgba(251, 113, 133, 0.7);
+      color: #fecdd3;
+    }
+
+    .empty-hint {
+      font-size: 12px;
+      color: var(--muted);
+      text-align: center;
+      padding: 12px 8px;
+      border: 1px dashed var(--border);
+      border-radius: 10px;
+    }
+
+    .divider {
+      height: 1px;
+      background: var(--border);
+      margin: 10px 0;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- 顶部栏 -->
+    <div class="card header">
+      <div class="brand">
+        <div class="logo-badge">🐟</div>
+        <div>
+          <h1>Fish Voice 面板</h1>
+          <p id="proxyBadge">正在加载配置…</p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <label class="switch-wrap" title="自动朗读每条聊天回复">
+          <input type="checkbox" id="enabledToggle" class="switch" />
+          <span>自动朗读</span>
+        </label>
+        <button class="btn btn-sm" id="stopBtn" type="button">⏹ 停止播报</button>
+      </div>
+    </div>
+
+    <!-- 接口与模型配置 -->
+    <div class="card">
+      <div class="section-title">
+        <span>🔌 接口与模型设置</span>
+        <span class="section-sub">支持官方或自建/中转接口</span>
+      </div>
+      <div class="grid">
+        <div class="field">
+          <label for="baseUrlInput">
+            <span>API Base URL</span>
+            <span class="section-sub">默认 https://api.fish.audio</span>
+          </label>
+          <div class="input-row">
+            <input type="text" id="baseUrlInput" class="mono" placeholder="https://api.fish.audio" />
+            <button class="btn btn-sm" id="resetUrlBtn" type="button">恢复默认</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="apiKeyInput">
+            <span>Fish Audio API Key</span>
+            <span class="section-sub" id="apiKeyHint">请自行填写后点击保存</span>
+          </label>
+          <div class="input-row">
+            <input type="password" id="apiKeyInput" class="mono" placeholder="请自行填写你的 Fish Audio API Key" autocomplete="off" />
+            <button class="btn btn-primary btn-sm" id="saveApiKeyBtn" type="button">保存</button>
+            <button class="btn btn-sm" id="toggleKeyBtn" type="button">👁 显示</button>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="field">
+            <label for="modelInput">模型 (model header)</label>
+            <input type="text" id="modelInput" class="mono" placeholder="s3.1-pro-free" />
+            <div class="chips" id="modelChips">
+              <button type="button" class="chip" data-model="s3.1-pro-free">s3.1-pro-free</button>
+              <button type="button" class="chip" data-model="s3-pro">s3-pro</button>
+              <button type="button" class="chip" data-model="s2-pro">s2-pro</button>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="proxyInput">
+              <span>网络代理</span>
+              <span class="section-sub">auto / none / 地址</span>
+            </label>
+            <input type="text" id="proxyInput" class="mono" placeholder="auto" />
+            <div class="chips" id="proxyChips">
+              <button type="button" class="chip" data-proxy="auto">auto 自动</button>
+              <button type="button" class="chip" data-proxy="none">none 直连</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 音色 ID 选择与已用收藏 -->
+    <div class="card">
+      <div class="section-title">
+        <span>🎙️ 音色 ID 选择与收藏管理</span>
+        <span class="section-sub">使用过的音色自动保存并支持改名</span>
+      </div>
+
+      <div class="grid">
+        <div class="field">
+          <label for="voiceSelect">快速切换当前音色</label>
+          <select id="voiceSelect"></select>
+        </div>
+
+        <div class="grid-2">
+          <div class="field">
+            <label for="referenceIdInput">当前 / 新增音色 ID (reference_id)</label>
+            <input type="text" id="referenceIdInput" class="mono" placeholder="留空使用官方默认音色，或粘贴 32 位 ID" />
+          </div>
+          <div class="field">
+            <label for="voiceNameInput">自定义音色备注名</label>
+            <div class="input-row">
+              <input type="text" id="voiceNameInput" placeholder="例如：基米专属音色 / 甜美少女" />
+              <button class="btn btn-primary btn-sm" id="saveVoiceBtn" type="button">保存并选用</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="section-title" style="margin-bottom:6px;">
+        <span>⭐ 已保存 / 使用过的音色</span>
+        <span class="section-sub" id="savedCountBadge">0 个</span>
+      </div>
+      <div id="savedVoicesList" class="voice-list"></div>
+
+      <div class="divider"></div>
+
+      <div class="section-title" style="margin-bottom:6px;">
+        <span>🔍 搜索 Fish Audio 公共音色库</span>
+        <span class="section-sub">搜到可直接试听或保存选用</span>
+      </div>
+      <div class="input-row">
+        <input type="text" id="searchQueryInput" placeholder="输入关键词，如：猫娘、少女、学姐、温柔" />
+        <select id="searchLangSelect" style="width:82px;flex-shrink:0;">
+          <option value="zh">中文</option>
+          <option value="ja">日语</option>
+          <option value="en">英文</option>
+          <option value="">全部</option>
+        </select>
+        <button class="btn btn-sm" id="searchBtn" type="button">搜索</button>
+      </div>
+      <div id="searchResultsList" class="voice-list"></div>
+    </div>
+
+    <!-- 播放参数与试听 -->
+    <div class="card">
+      <div class="section-title">
+        <span>🔊 播报参数与即时试听</span>
+        <span class="section-sub">修改后点击保存立即生效</span>
+      </div>
+
+      <div class="grid">
+        <div class="grid-2">
+          <div class="field">
+            <label><span>音量</span><span id="volumeVal">90%</span></label>
+            <div class="slider-row">
+              <input type="range" id="volumeRange" min="0" max="1" step="0.05" value="0.9" />
+            </div>
+          </div>
+          <div class="field">
+            <label><span>播放语速</span><span id="speedVal">1.00x</span></label>
+            <div class="slider-row">
+              <input type="range" id="speedRange" min="0.5" max="2" step="0.05" value="1" />
+            </div>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="field">
+            <label for="maxCharsInput">自动朗读单次最大字数</label>
+            <input type="number" id="maxCharsInput" min="30" max="2000" step="10" value="400" />
+          </div>
+          <div class="field" style="justify-content:flex-end;">
+            <div class="check-row">
+              <label><input type="checkbox" id="skipCodeCheck" checked /> 跳过代码块</label>
+              <label><input type="checkbox" id="interruptCheck" checked /> 新消息打断旧语音</label>
+            </div>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="testTextInput">试听文本</label>
+          <textarea id="testTextInput">主人好呀，这是 Fish Voice 面板的语音试听，听起来还满意吗~</textarea>
+        </div>
+
+        <div class="input-row" style="justify-content:flex-end;flex-wrap:wrap;">
+          <button class="btn" id="testSpeakBtn" type="button">🔊 立即试听</button>
+          <button class="btn btn-primary" id="saveAllBtn" type="button">💾 保存全部设置</button>
+        </div>
+      </div>
+
+      <div class="divider"></div>
+      <div class="status-bar" id="lastPlayBar">
+        <span>最近播报：暂无记录</span>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    const TOKEN = new URLSearchParams(window.location.search).get('token') || '';
+    const SAVED_VOICES_COLLAPSE_LIMIT = 3;
+    let appState = null;
+    let editingVoiceId = null;
+    let savedVoicesExpanded = false;
+
+    const $ = (id) => document.getElementById(id);
+
+    function showToast(msg, isError = false) {
+      const el = $('toast');
+      el.textContent = msg;
+      el.className = 'toast show' + (isError ? ' err' : '');
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => { el.className = 'toast'; }, 2800);
+    }
+
+    async function api(path, options = {}) {
+      const headers = {
+        'X-Requested-With': 'FishVoiceStudio',
+        ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+        ...(TOKEN ? { 'x-sidecar-token': TOKEN } : {}),
+      };
+      const res = await fetch(path, { ...options, headers });
+      const data = await res.json().catch(() => ({ ok: false, error: '响应解析失败' }));
+      if (!res.ok || data.ok === false) {
+        throw new Error(data.error || `HTTP ${res.status}`);
+      }
+      return data;
+    }
+
+    function escapeHtml(s) {
+      return String(s || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function formatShortId(id) {
+      if (!id) return '';
+      if (id.length <= 16) return id;
+      return `${id.slice(0, 8)}…${id.slice(-6)}`;
+    }
+
+    function syncChips() {
+      const m = $('modelInput').value.trim();
+      document.querySelectorAll('#modelChips .chip').forEach((c) => {
+        c.classList.toggle('active', c.dataset.model === m);
+      });
+      const p = $('proxyInput').value.trim();
+      document.querySelectorAll('#proxyChips .chip').forEach((c) => {
+        c.classList.toggle('active', c.dataset.proxy === p);
+      });
+    }
+
+    function renderSavedVoices(cfg) {
+      const list = Array.isArray(cfg.savedVoices) ? cfg.savedVoices : [];
+      $('savedCountBadge').textContent = `${list.length} 个`;
+
+      // 下拉框选项
+      const select = $('voiceSelect');
+      select.innerHTML = '';
+      const defOpt = document.createElement('option');
+      defOpt.value = '';
+      defOpt.textContent = '✨ 官方默认音色（不指定 reference_id）';
+      select.appendChild(defOpt);
+
+      let foundCurrent = !cfg.referenceId;
+      for (const v of list) {
+        const opt = document.createElement('option');
+        opt.value = v.id;
+        opt.textContent = `${v.name} (${formatShortId(v.id)})`;
+        if (v.id === cfg.referenceId) foundCurrent = true;
+        select.appendChild(opt);
+      }
+      if (!foundCurrent && cfg.referenceId) {
+        const customOpt = document.createElement('option');
+        customOpt.value = cfg.referenceId;
+        customOpt.textContent = `${cfg.voiceName || '当前自定义音色'} (${formatShortId(cfg.referenceId)})`;
+        select.appendChild(customOpt);
+      }
+      select.value = cfg.referenceId || '';
+
+      // 收藏列表
+      const box = $('savedVoicesList');
+      if (list.length === 0) {
+        box.innerHTML = '<div class="empty-hint">还没有保存过的音色 ID。粘贴一个音色 ID 或在下方搜索并选用后，会自动保存在这里并支持随时改名~</div>';
+        return;
+      }
+
+      box.innerHTML = '';
+      const needCollapse = list.length > SAVED_VOICES_COLLAPSE_LIMIT;
+      if (!needCollapse) {
+        savedVoicesExpanded = false;
+      }
+      const visibleList = (needCollapse && !savedVoicesExpanded)
+        ? list.slice(0, SAVED_VOICES_COLLAPSE_LIMIT)
+        : list;
+
+      for (const v of visibleList) {
+        const isCurrent = v.id === cfg.referenceId;
+        const item = document.createElement('div');
+        item.className = 'voice-item' + (isCurrent ? ' active' : '');
+
+        if (editingVoiceId === v.id) {
+          item.innerHTML = `
+            <div class="rename-row">
+              <input type="text" class="rename-input" value="${escapeHtml(v.name)}" placeholder="输入新的音色名称" />
+              <button type="button" class="btn btn-primary btn-sm save-rename-btn">保存</button>
+              <button type="button" class="btn btn-sm cancel-rename-btn">取消</button>
+            </div>
+            <div class="voice-id-line mono">ID: ${escapeHtml(v.id)}</div>
+          `;
+          const inp = item.querySelector('.rename-input');
+          const doSave = async () => {
+            const nextName = inp.value.trim();
+            if (!nextName) {
+              showToast('名字不能为空哦', true);
+              return;
+            }
+            try {
+              const res = await api('/api/voices/rename', {
+                method: 'POST',
+                body: JSON.stringify({ id: v.id, name: nextName }),
+              });
+              editingVoiceId = null;
+              applyState(res.state);
+              showToast(`已重命名为「${nextName}」`);
+            } catch (err) {
+              showToast(err.message, true);
+            }
+          };
+          item.querySelector('.save-rename-btn').onclick = doSave;
+          item.querySelector('.cancel-rename-btn').onclick = () => {
+            editingVoiceId = null;
+            renderSavedVoices(appState.config);
+          };
+          inp.onkeydown = (e) => {
+            if (e.key === 'Enter') doSave();
+            if (e.key === 'Escape') {
+              editingVoiceId = null;
+              renderSavedVoices(appState.config);
+            }
+          };
+          setTimeout(() => { inp.focus(); inp.select(); }, 0);
+        } else {
+          item.innerHTML = `
+            <div class="voice-top">
+              <div class="voice-name-wrap">
+                <span class="voice-name">${escapeHtml(v.name)}</span>
+                ${isCurrent ? '<span class="badge badge-active">当前使用</span>' : ''}
+                ${v.useCount > 0 ? `<span class="badge">用过 ${v.useCount} 次</span>` : ''}
+              </div>
+              <div class="voice-actions">
+                <button type="button" class="btn btn-sm ${isCurrent ? '' : 'btn-primary'} use-btn">${isCurrent ? '已选用' : '选用'}</button>
+                <button type="button" class="btn btn-sm preview-btn">试听</button>
+                <button type="button" class="btn btn-sm rename-btn">✏️ 改名</button>
+                <button type="button" class="btn btn-sm btn-danger del-btn">删除</button>
+              </div>
+            </div>
+            <div class="voice-id-line mono">ID: ${escapeHtml(v.id)}</div>
+          `;
+
+          item.querySelector('.use-btn').onclick = async () => {
+            try {
+              const res = await api('/api/config', {
+                method: 'POST',
+                body: JSON.stringify({ referenceId: v.id, voiceName: v.name }),
+              });
+              applyState(res.state);
+              showToast(`已切换音色：${v.name}`);
+            } catch (err) {
+              showToast(err.message, true);
+            }
+          };
+
+          item.querySelector('.preview-btn').onclick = async () => {
+            await triggerSpeak({ referenceId: v.id, voiceName: v.name });
+          };
+
+          item.querySelector('.rename-btn').onclick = () => {
+            editingVoiceId = v.id;
+            renderSavedVoices(appState.config);
+          };
+
+          item.querySelector('.del-btn').onclick = async () => {
+            try {
+              const res = await api('/api/voices/delete', {
+                method: 'POST',
+                body: JSON.stringify({ id: v.id }),
+              });
+              applyState(res.state);
+              showToast(`已移除音色：${v.name}`);
+            } catch (err) {
+              showToast(err.message, true);
+            }
+          };
+        }
+
+        box.appendChild(item);
+      }
+
+      if (needCollapse) {
+        const hiddenCount = list.length - SAVED_VOICES_COLLAPSE_LIMIT;
+        const toggleBtn = document.createElement('button');
+        toggleBtn.type = 'button';
+        toggleBtn.className = 'btn btn-sm';
+        toggleBtn.style.width = '100%';
+        toggleBtn.textContent = savedVoicesExpanded
+          ? `▴ 收起已保存音色（仅显示前 ${SAVED_VOICES_COLLAPSE_LIMIT} 个）`
+          : `▾ 展开其余 ${hiddenCount} 个已保存音色（共 ${list.length} 个）`;
+        toggleBtn.onclick = () => {
+          savedVoicesExpanded = !savedVoicesExpanded;
+          renderSavedVoices(appState.config);
+        };
+        box.appendChild(toggleBtn);
+      }
+    }
+
+    function applyState(state) {
+      appState = state;
+      const cfg = state.config;
+
+      $('enabledToggle').checked = Boolean(cfg.enabled);
+      $('baseUrlInput').value = cfg.baseUrl || state.defaultBaseUrl;
+      $('apiKeyHint').textContent = cfg.hasApiKey ? `已配置 (${cfg.apiKeyMasked}) · 留空点保存可清空` : '未配置（请自行填写）';
+      $('apiKeyInput').placeholder = cfg.hasApiKey
+        ? '已保存（出于安全不回显明文；输入新 Key 点保存可覆盖）'
+        : '请自行填写你的 Fish Audio API Key';
+      $('modelInput').value = cfg.model || state.defaultModel;
+      $('proxyInput').value = cfg.proxy || 'auto';
+      $('referenceIdInput').value = cfg.referenceId || '';
+      $('voiceNameInput').value = cfg.voiceName || '';
+
+      $('volumeRange').value = cfg.volume;
+      $('volumeVal').textContent = `${Math.round(cfg.volume * 100)}%`;
+      $('speedRange').value = cfg.speed;
+      $('speedVal').textContent = `${Number(cfg.speed).toFixed(2)}x`;
+      $('maxCharsInput').value = cfg.maxChars;
+      $('skipCodeCheck').checked = Boolean(cfg.skipCodeBlocks);
+      $('interruptCheck').checked = Boolean(cfg.interruptPrevious);
+
+      const p = state.resolvedProxy;
+      $('proxyBadge').textContent = p?.url
+        ? `当前模型 ${cfg.model} · 代理 ${p.url} (${p.source})`
+        : `当前模型 ${cfg.model} · 直连模式`;
+
+      syncChips();
+      renderSavedVoices(cfg);
+
+      const lp = state.lastPlay;
+      const bar = $('lastPlayBar');
+      if (!lp) {
+        bar.innerHTML = '<span>最近播报：暂无记录</span>';
+      } else if (lp.status === 'error') {
+        bar.innerHTML = `<span style="color:var(--danger);">最近播报失败：${escapeHtml(lp.error || '未知错误')}</span>`;
+      } else {
+        const kb = lp.bytes ? `${(lp.bytes / 1024).toFixed(1)} KB` : '';
+        bar.innerHTML = `
+          <span>最近播报：<b>${escapeHtml(lp.status)}</b> · ${escapeHtml(lp.model || '')} · ${kb}</span>
+          <span class="mono">${escapeHtml((lp.textPreview || '').slice(0, 36))}</span>
+        `;
+      }
+    }
+
+    function collectFormConfig() {
+      const enteredKey = $('apiKeyInput').value.trim();
+      const form = {
+        enabled: $('enabledToggle').checked,
+        baseUrl: $('baseUrlInput').value.trim() || (appState?.defaultBaseUrl || 'https://api.fish.audio'),
+        model: $('modelInput').value.trim() || 's3.1-pro-free',
+        referenceId: $('referenceIdInput').value.trim(),
+        voiceName: $('voiceNameInput').value.trim(),
+        proxy: $('proxyInput').value.trim() || 'auto',
+        volume: Number($('volumeRange').value),
+        speed: Number($('speedRange').value),
+        maxChars: Number($('maxCharsInput').value) || 400,
+        skipCodeBlocks: $('skipCodeCheck').checked,
+        interruptPrevious: $('interruptCheck').checked,
+      };
+      if (enteredKey) {
+        form.apiKey = enteredKey;
+      }
+      return form;
+    }
+
+    async function triggerSpeak(overrides = {}) {
+      const form = collectFormConfig();
+      const text = $('testTextInput').value.trim() || '主人好呀，语音试听测试成功啦~';
+      const btn = $('testSpeakBtn');
+      btn.disabled = true;
+      try {
+        const res = await api('/api/speak', {
+          method: 'POST',
+          body: JSON.stringify({
+            ...form,
+            ...overrides,
+            text,
+          }),
+        });
+        applyState(res.state);
+        showToast(`正在播报 (${(res.bytes / 1024).toFixed(1)} KB)`);
+      } catch (err) {
+        showToast(err.message, true);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    // 绑定交互事件
+    $('enabledToggle').onchange = async () => {
+      try {
+        const res = await api('/api/config', {
+          method: 'POST',
+          body: JSON.stringify({ enabled: $('enabledToggle').checked }),
+        });
+        applyState(res.state);
+        showToast($('enabledToggle').checked ? '已开启聊天自动朗读' : '已暂停聊天自动朗读');
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    };
+
+    $('resetUrlBtn').onclick = () => {
+      $('baseUrlInput').value = appState?.defaultBaseUrl || 'https://api.fish.audio';
+      showToast('已填回默认 URL，记得点保存生效');
+    };
+
+    $('saveApiKeyBtn').onclick = async () => {
+      const btn = $('saveApiKeyBtn');
+      const nextKey = $('apiKeyInput').value.trim();
+      btn.disabled = true;
+      try {
+        const res = await api('/api/config', {
+          method: 'POST',
+          body: JSON.stringify({ apiKey: nextKey }),
+        });
+        $('apiKeyInput').value = '';
+        $('apiKeyInput').type = 'password';
+        $('toggleKeyBtn').textContent = '👁 显示';
+        applyState(res.state);
+        showToast(nextKey ? 'API Key 已保存（不回显明文）' : 'API Key 已清空');
+      } catch (err) {
+        showToast(err.message, true);
+      } finally {
+        btn.disabled = false;
+      }
+    };
+
+    $('toggleKeyBtn').onclick = () => {
+      const inp = $('apiKeyInput');
+      const show = inp.type === 'password';
+      inp.type = show ? 'text' : 'password';
+      $('toggleKeyBtn').textContent = show ? '🙈 隐藏' : '👁 显示';
+    };
+
+    document.querySelectorAll('#modelChips .chip').forEach((chip) => {
+      chip.onclick = () => {
+        $('modelInput').value = chip.dataset.model;
+        syncChips();
+      };
+    });
+
+    document.querySelectorAll('#proxyChips .chip').forEach((chip) => {
+      chip.onclick = () => {
+        $('proxyInput').value = chip.dataset.proxy;
+        syncChips();
+      };
+    });
+
+    $('modelInput').oninput = syncChips;
+    $('proxyInput').oninput = syncChips;
+
+    $('volumeRange').oninput = () => {
+      $('volumeVal').textContent = `${Math.round(Number($('volumeRange').value) * 100)}%`;
+    };
+
+    $('speedRange').oninput = () => {
+      $('speedVal').textContent = `${Number($('speedRange').value).toFixed(2)}x`;
+    };
+
+    $('voiceSelect').onchange = async () => {
+      const id = $('voiceSelect').value;
+      const matched = (appState?.config?.savedVoices || []).find((v) => v.id === id);
+      $('referenceIdInput').value = id;
+      $('voiceNameInput').value = matched ? matched.name : '';
+      try {
+        const res = await api('/api/config', {
+          method: 'POST',
+          body: JSON.stringify({ referenceId: id, voiceName: matched ? matched.name : '' }),
+        });
+        applyState(res.state);
+        showToast(id ? `已切换为：${matched?.name || formatShortId(id)}` : '已切换为官方默认音色');
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    };
+
+    $('saveVoiceBtn').onclick = async () => {
+      const id = $('referenceIdInput').value.trim();
+      const name = $('voiceNameInput').value.trim();
+      if (!id) {
+        try {
+          const res = await api('/api/config', {
+            method: 'POST',
+            body: JSON.stringify({ referenceId: '', voiceName: '' }),
+          });
+          applyState(res.state);
+          showToast('已切换为官方默认音色');
+        } catch (err) {
+          showToast(err.message, true);
+        }
+        return;
+      }
+      try {
+        const res = await api('/api/voices/save', {
+          method: 'POST',
+          body: JSON.stringify({ id, name, select: true }),
+        });
+        applyState(res.state);
+        showToast(`已保存并选用音色：${name || formatShortId(id)}`);
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    };
+
+    $('saveAllBtn').onclick = async () => {
+      const btn = $('saveAllBtn');
+      btn.disabled = true;
+      try {
+        const payload = collectFormConfig();
+        const res = await api('/api/config', {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        });
+        applyState(res.state);
+        showToast('全部设置已保存并立即生效！');
+      } catch (err) {
+        showToast(err.message, true);
+      } finally {
+        btn.disabled = false;
+      }
+    };
+
+    $('testSpeakBtn').onclick = () => triggerSpeak();
+
+    $('stopBtn').onclick = async () => {
+      try {
+        const res = await api('/api/stop', { method: 'POST', body: '{}' });
+        applyState(res.state);
+        showToast(res.result?.stopped ? '已停止语音播放' : '当前没有在播放语音');
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    };
+
+    async function runVoiceSearch() {
+      const q = $('searchQueryInput').value.trim();
+      const lang = $('searchLangSelect').value;
+      const btn = $('searchBtn');
+      const box = $('searchResultsList');
+      btn.disabled = true;
+      box.innerHTML = '<div class="empty-hint">正在搜索 Fish Audio 公共音色库…</div>';
+      try {
+        const params = new URLSearchParams();
+        if (q) params.set('q', q);
+        if (lang) params.set('lang', lang);
+        params.set('limit', '8');
+        const res = await api(`/api/voices/search?${params.toString()}`);
+        const voices = res.voices || [];
+        if (voices.length === 0) {
+          box.innerHTML = '<div class="empty-hint">没找到匹配的音色，换个关键词试试吧~</div>';
+          return;
+        }
+        box.innerHTML = '';
+        for (const v of voices) {
+          const item = document.createElement('div');
+          item.className = 'voice-item';
+          const tags = (v.tags || []).slice(0, 5).map((t) => `<span class="badge">${escapeHtml(t)}</span>`).join(' ');
+          item.innerHTML = `
+            <div class="voice-top">
+              <div class="voice-name-wrap">
+                <span class="voice-name">${escapeHtml(v.title)}</span>
+                <span class="badge">热度 ${v.taskCount || 0}</span>
+              </div>
+              <div class="voice-actions">
+                <button type="button" class="btn btn-sm preview-btn">试听</button>
+                <button type="button" class="btn btn-primary btn-sm pick-btn">保存并选用</button>
+              </div>
+            </div>
+            <div class="voice-id-line mono">ID: ${escapeHtml(v.id)}</div>
+            ${tags ? `<div class="chips">${tags}</div>` : ''}
+          `;
+          item.querySelector('.preview-btn').onclick = () => triggerSpeak({ referenceId: v.id, voiceName: v.title });
+          item.querySelector('.pick-btn').onclick = async () => {
+            try {
+              const saved = await api('/api/voices/save', {
+                method: 'POST',
+                body: JSON.stringify({ id: v.id, name: v.title, select: true }),
+              });
+              applyState(saved.state);
+              showToast(`已保存并选用：${v.title}`);
+            } catch (err) {
+              showToast(err.message, true);
+            }
+          };
+          box.appendChild(item);
+        }
+      } catch (err) {
+        box.innerHTML = `<div class="empty-hint" style="color:var(--danger);">${escapeHtml(err.message)}</div>`;
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    $('searchBtn').onclick = runVoiceSearch;
+    $('searchQueryInput').onkeydown = (e) => {
+      if (e.key === 'Enter') runVoiceSearch();
+    };
+
+    // 初始化加载
+    api('/api/state')
+      .then((res) => applyState(res.state))
+      .catch((err) => showToast(`加载配置失败：${err.message}`, true));
+  </script>
+</body>
+</html>
