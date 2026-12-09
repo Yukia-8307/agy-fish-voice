@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync, spawn } from 'node:child_process';
-import { ensureDataDirs, PLAYER_PID_PATH } from './config.mjs';
+import { ensureDataDirs, PLAYER_PID_PATH, WIDGET_POS_PATH } from './config.mjs';
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
 const WIN_PLAYER_SCRIPT = path.join(THIS_DIR, 'play-audio.ps1');
@@ -37,7 +37,17 @@ export function stopActivePlayback() {
   }
 }
 
-export function playAudioFile(filePath, { volume = 0.9, speed = 1.0, interruptPrevious = true } = {}) {
+export function playAudioFile(
+  filePath,
+  {
+    volume = 0.9,
+    speed = 1.0,
+    interruptPrevious = true,
+    floatingSpeaker = true,
+    hotkey = 'Alt+S',
+    hotkeyAction = 'pause',
+  } = {},
+) {
   return new Promise((resolve, reject) => {
     ensureDataDirs();
     if (interruptPrevious) {
@@ -64,6 +74,14 @@ export function playAudioFile(filePath, { volume = 0.9, speed = 1.0, interruptPr
         String(volume),
         '-Speed',
         String(speed),
+        '-ShowWidget',
+        floatingSpeaker === false ? '0' : '1',
+        '-Hotkey',
+        String(hotkey || 'none'),
+        '-HotkeyAction',
+        hotkeyAction === 'stop' ? 'stop' : 'pause',
+        '-PosFile',
+        WIDGET_POS_PATH,
       ];
     } else if (process.platform === 'darwin') {
       cmd = 'afplay';
