@@ -1,8 +1,11 @@
 {
   "name": "agy-fish-voice",
   "displayName": "Fish Voice · 聊天语音朗读",
-  "version": "0.2.0",
-  "description": "自动将 Antigravity 聊天回复通过 Fish Audio API（默认 s3.1-pro-free）转为语音并在本机后台播放，内置可视化侧栏面板支持自定义 URL/API Key、音色 ID 收藏改名与在线搜音色。",
+  "version": "0.6.0",
+  "author": "Yukia-8307",
+  "homepage": "https://github.com/Yukia-8307/agy-fish-voice",
+  "repository": "https://github.com/Yukia-8307/agy-fish-voice",
+  "description": "自动将 Antigravity 聊天回复通过 Fish Audio API（默认 s3.1-pro-free）转为语音并在本机后台播放，内置可视化侧栏面板、桌面悬浮小喇叭、全局快捷键、历史音频 100 条留存导出、Alt+R 划词朗读与自动 [情绪] 标签分析。",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
     "打开 Fish Voice 面板",
