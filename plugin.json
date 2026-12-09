@@ -1,0 +1,12 @@
+{
+  "name": "agy-fish-voice",
+  "displayName": "Fish Voice · 聊天语音朗读",
+  "version": "0.2.0",
+  "description": "自动将 Antigravity 聊天回复通过 Fish Audio API（默认 s3.1-pro-free）转为语音并在本机后台播放，内置可视化侧栏面板支持自定义 URL/API Key、音色 ID 收藏改名与在线搜音色。",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "打开 Fish Voice 面板",
+    "帮我测试一下 Fish Voice 语音播报",
+    "搜索 Fish Audio 上的少女音色并切换过去"
+  ]
+}
