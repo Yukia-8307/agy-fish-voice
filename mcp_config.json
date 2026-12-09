@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "agy-fish-voice": {
+      "command": "node",
+      "args": [
+        "${PLUGIN_ROOT}/server.mjs"
+      ]
+    }
+  }
+}
