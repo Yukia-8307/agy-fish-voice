@@ -2,6 +2,7 @@ import http from 'node:http';
 import https from 'node:https';
 import tls from 'node:tls';
 import { execFileSync } from 'node:child_process';
+import { annotateEmotionTags } from './emotion-tagger.mjs';
 
 const MAX_RESPONSE_BYTES = 20 * 1024 * 1024;
 
@@ -252,12 +253,17 @@ export async function synthesizeFishSpeech({ text, config }) {
   if (!cleanText) {
     throw new Error('合成文本为空');
   }
+  const annotated = annotateEmotionTags(cleanText, {
+    enabled: config?.autoEmotionTags !== false,
+    maxTags: 2,
+  });
+  const spokenText = annotated.text || cleanText;
   const baseUrl = (String(config?.baseUrl || 'https://api.fish.audio').trim() || 'https://api.fish.audio').replace(/\/+$/, '');
   const endpoint = /\/v1\/tts$/i.test(baseUrl) ? baseUrl : `${baseUrl}/v1/tts`;
   const model = String(config?.model || 's3.1-pro-free').trim() || 's3.1-pro-free';
   const format = String(config?.format || 'mp3').trim().toLowerCase();
   const payload = {
-    text: cleanText,
+    text: spokenText,
     format,
     latency: String(config?.latency || 'balanced'),
   };
@@ -305,6 +311,8 @@ export async function synthesizeFishSpeech({ text, config }) {
     model,
     referenceId,
     proxyUsed: res.proxyUsed,
+    spokenText,
+    emotionTags: annotated.tags,
   };
 }
 
