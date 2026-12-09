@@ -1,0 +1,11 @@
+{
+  "agy-fish-voice": {
+    "Stop": [
+      {
+        "type": "command",
+        "command": "node ./hooks/on-stop.mjs",
+        "timeout": 5
+      }
+    ]
+  }
+}
