@@ -4,6 +4,7 @@ import path from 'node:path';
 import {
   CACHE_DIR,
   LAST_PLAY_PATH,
+  appendHistory,
   ensureDataDirs,
   pruneCache,
   readConfig,
@@ -30,10 +31,22 @@ async function runJob(job) {
         });
       } catch {}
     }
-    pruneCache(30);
+    pruneCache();
     const fileName = `tts_${Date.now().toString(36)}_${crypto.randomBytes(3).toString('hex')}${synth.ext}`;
     const audioPath = path.join(CACHE_DIR, fileName);
     fs.writeFileSync(audioPath, synth.buffer);
+
+    try {
+      appendHistory({
+        text,
+        audioPath,
+        model: synth.model,
+        referenceId: synth.referenceId || '',
+        voiceName: config.voiceName || '',
+        bytes: synth.bytes,
+        source: job?.source || 'hook',
+      });
+    } catch {}
 
     writeJsonSafe(LAST_PLAY_PATH, {
       status: 'playing',
@@ -43,7 +56,8 @@ async function runJob(job) {
       proxyUsed: synth.proxyUsed,
       bytes: synth.bytes,
       audioPath,
-      textPreview: text.slice(0, 120),
+      emotionTags: synth.emotionTags || [],
+      textPreview: (synth.spokenText || text).slice(0, 120),
       source: job?.source || 'hook',
     });
 
@@ -51,6 +65,9 @@ async function runJob(job) {
       volume: config.volume,
       speed: config.speed,
       interruptPrevious: config.interruptPrevious,
+      floatingSpeaker: config.floatingSpeaker,
+      hotkey: config.hotkey,
+      hotkeyAction: config.hotkeyAction,
     });
 
     writeJsonSafe(LAST_PLAY_PATH, {
@@ -62,7 +79,8 @@ async function runJob(job) {
       proxyUsed: synth.proxyUsed,
       bytes: synth.bytes,
       audioPath,
-      textPreview: text.slice(0, 120),
+      emotionTags: synth.emotionTags || [],
+      textPreview: (synth.spokenText || text).slice(0, 120),
       source: job?.source || 'hook',
     });
   } catch (err) {
