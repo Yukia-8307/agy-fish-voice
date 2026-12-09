@@ -29,6 +29,7 @@ description: 管理 agy-fish-voice 插件：控制 Antigravity 聊天回复的 F
    - 切换模型：`{ "model": "s3.1-pro-free" }`
    - 切换音色：`{ "referenceId": "<音色ID>", "voiceName": "<备注>" }`
    - 调节音量 / 倍速：`{ "volume": 0.9, "speed": 1.0 }`
+   - 悬浮小喇叭与全局快捷键：`{ "floatingSpeaker": true, "hotkey": "Alt+S", "hotkeyAction": "pause" | "stop" }`
    - 代理策略：`{ "proxy": "auto" | "none" | "http://127.0.0.1:7897" }`
 3. `fish_voice_speak`：立即朗读任意文本（支持临时覆盖 `referenceId` / `model` 进行试听）。
 4. `fish_voice_stop`：立即打断并停止当前正在播放的语音。
