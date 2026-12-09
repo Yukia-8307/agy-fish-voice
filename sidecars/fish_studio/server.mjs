@@ -3,17 +3,25 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
+import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
   CACHE_DIR,
   CONFIG_PATH,
   DEFAULT_CONFIG,
+  EXPORTS_DIR,
   LAST_PLAY_PATH,
+  MAX_HISTORY_ITEMS,
+  appendHistory,
+  clearHistory,
+  deleteHistoryItem,
   deleteSavedVoice,
   ensureDataDirs,
+  findCachedHistoryByText,
   maskApiKey,
   pruneCache,
   readConfig,
+  readHistory,
   readJsonSafe,
   rememberSavedVoice,
   renameSavedVoice,
@@ -27,11 +35,71 @@ import { cleanMarkdownForSpeech } from '../../core/text-cleaner.mjs';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WEB_DIR = path.join(__dirname, 'web');
 const INDEX_HTML_PATH = path.join(WEB_DIR, 'index.html');
+const HOTKEY_DAEMON_SCRIPT = path.resolve(__dirname, '..', '..', 'core', 'hotkey-daemon.ps1');
 
 const PORT = parseInt(
   process.env.ANTIGRAVITY_SIDECAR_WEB_PORT || process.env.PORT || '18799',
   10,
 );
+let actualListenPort = PORT;
+let selectionDaemonProc = null;
+let selectionDaemonHotkey = '';
+
+function stopSelectionDaemon() {
+  if (selectionDaemonProc) {
+    try { selectionDaemonProc.kill(); } catch {}
+    selectionDaemonProc = null;
+  }
+  selectionDaemonHotkey = '';
+}
+
+function syncSelectionDaemon(hotkeySpec) {
+  if (process.platform !== 'win32') return;
+  const spec = String(hotkeySpec || '').trim();
+  const disabled = !spec || /^(none|off|disabled)$/i.test(spec);
+  if (disabled) {
+    stopSelectionDaemon();
+    return;
+  }
+  if (selectionDaemonProc && !selectionDaemonProc.killed && selectionDaemonHotkey === spec) {
+    return;
+  }
+  stopSelectionDaemon();
+  if (!fs.existsSync(HOTKEY_DAEMON_SCRIPT)) return;
+  try {
+    const args = [
+      '-NoProfile',
+      '-NonInteractive',
+      '-WindowStyle',
+      'Hidden',
+      '-STA',
+      '-ExecutionPolicy',
+      'Bypass',
+      '-File',
+      HOTKEY_DAEMON_SCRIPT,
+      '-Port',
+      String(actualListenPort),
+      '-Hotkey',
+      spec,
+    ];
+    if (TOKEN) {
+      args.push('-Token', TOKEN);
+    }
+    const child = spawn('powershell.exe', args, {
+      stdio: 'ignore',
+      windowsHide: true,
+    });
+    selectionDaemonProc = child;
+    selectionDaemonHotkey = spec;
+    child.on('exit', () => {
+      if (selectionDaemonProc === child) {
+        selectionDaemonProc = null;
+      }
+    });
+  } catch {
+    selectionDaemonProc = null;
+  }
+}
 const TOKEN = (
   process.env.ANTIGRAVITY_SIDECAR_UI_TOKEN
   || process.env.ANTIGRAVITY_SIDECAR_AUTH_TOKEN
@@ -127,9 +195,12 @@ function buildState() {
   const cfg = readConfig();
   const proxyInfo = resolveProxyUrl(cfg.proxy);
   const lastPlay = readJsonSafe(LAST_PLAY_PATH, null);
+  const history = readHistory(MAX_HISTORY_ITEMS);
   const { apiKey, ...safeCfg } = cfg;
   return {
     configPath: CONFIG_PATH,
+    exportsDir: EXPORTS_DIR,
+    maxHistoryItems: MAX_HISTORY_ITEMS,
     defaultBaseUrl: DEFAULT_CONFIG.baseUrl,
     defaultModel: DEFAULT_CONFIG.model,
     config: {
@@ -139,7 +210,77 @@ function buildState() {
     },
     resolvedProxy: proxyInfo,
     lastPlay,
+    history,
+    selectionDaemonActive: Boolean(selectionDaemonProc && !selectionDaemonProc.killed),
   };
+}
+
+function buildFriendlyExportFilename(item) {
+  const ext = path.extname(item?.audioPath || '') || '.mp3';
+  const cleanSnippet = String(item?.text || 'voice')
+    .replace(/\[[^\]]{1,24}\]/g, '')
+    .replace(/[\\/:*?"<>|\r\n\t]+/g, ' ')
+    .replace(/\s+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 20) || 'voice';
+  const d = item?.createdAt ? new Date(item.createdAt) : new Date();
+  const valid = !Number.isNaN(d.getTime()) ? d : new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  const stamp = `${valid.getFullYear()}${pad(valid.getMonth() + 1)}${pad(valid.getDate())}_${pad(valid.getHours())}${pad(valid.getMinutes())}${pad(valid.getSeconds())}`;
+  return `FishVoice_${cleanSnippet}_${stamp}${ext}`;
+}
+
+function revealInFileManager(targetPath, isFolder = false) {
+  if (process.platform === 'win32') {
+    const args = isFolder ? [targetPath] : [`/select,${targetPath}`];
+    const child = spawn('explorer.exe', args, { detached: true, stdio: 'ignore' });
+    child.unref();
+  } else if (process.platform === 'darwin') {
+    const args = isFolder ? [targetPath] : ['-R', targetPath];
+    const child = spawn('open', args, { detached: true, stdio: 'ignore' });
+    child.unref();
+  }
+}
+
+function playCachedFileAsync({ audioPath, text, model, referenceId, bytes, source, cfg, proxyUsed = 'cache', emotionTags = [] }) {
+  const startedAt = new Date().toISOString();
+  writeJsonSafe(LAST_PLAY_PATH, {
+    status: 'playing',
+    startedAt,
+    model: model || cfg.model,
+    referenceId: referenceId || '(默认音色)',
+    proxyUsed,
+    bytes: bytes || 0,
+    audioPath,
+    emotionTags,
+    textPreview: String(text || '').slice(0, 120),
+    source,
+  });
+
+  playAudioFile(audioPath, {
+    volume: cfg.volume,
+    speed: cfg.speed,
+    interruptPrevious: cfg.interruptPrevious,
+    floatingSpeaker: cfg.floatingSpeaker,
+    hotkey: cfg.hotkey,
+    hotkeyAction: cfg.hotkeyAction,
+  })
+    .then((playRes) => {
+      writeJsonSafe(LAST_PLAY_PATH, {
+        status: playRes.ok ? 'played' : 'interrupted',
+        startedAt,
+        finishedAt: new Date().toISOString(),
+        model: model || cfg.model,
+        referenceId: referenceId || '(默认音色)',
+        proxyUsed,
+        bytes: bytes || 0,
+        audioPath,
+        emotionTags,
+        textPreview: String(text || '').slice(0, 120),
+        source,
+      });
+    })
+    .catch(() => {});
 }
 
 const server = http.createServer(async (req, res) => {
@@ -192,6 +333,11 @@ const server = http.createServer(async (req, res) => {
           'maxChars',
           'skipCodeBlocks',
           'interruptPrevious',
+          'floatingSpeaker',
+          'hotkey',
+          'hotkeyAction',
+          'readSelectionHotkey',
+          'autoEmotionTags',
           'proxy',
         ];
         const patch = {};
@@ -204,8 +350,212 @@ const server = http.createServer(async (req, res) => {
         if (Object.prototype.hasOwnProperty.call(patch, 'baseUrl') && !String(patch.baseUrl || '').trim()) {
           patch.baseUrl = DEFAULT_CONFIG.baseUrl;
         }
-        writeConfig(patch);
+        const updated = writeConfig(patch);
+        if (Object.prototype.hasOwnProperty.call(patch, 'readSelectionHotkey')) {
+          syncSelectionDaemon(updated.readSelectionHotkey);
+        }
         sendJson(res, 200, { ok: true, state: buildState() });
+        return;
+      }
+
+      if (req.method === 'POST' && pathname === '/api/history/replay') {
+        const body = await readJsonBody(req);
+        const id = String(body.id || '').trim();
+        const history = readHistory(MAX_HISTORY_ITEMS);
+        const item = history.find((h) => h.id === id);
+        if (!item) {
+          sendJson(res, 404, { ok: false, error: '未找到该条历史记录' });
+          return;
+        }
+        const cfg = readConfig();
+        if (item.hasAudio && item.audioPath && fs.existsSync(item.audioPath)) {
+          playCachedFileAsync({
+            audioPath: item.audioPath,
+            text: item.text,
+            model: item.model,
+            referenceId: item.referenceId,
+            bytes: item.bytes,
+            source: 'history-replay',
+            cfg,
+            proxyUsed: 'local-cache',
+          });
+          sendJson(res, 200, { ok: true, fromCache: true, bytes: item.bytes, state: buildState() });
+          return;
+        }
+        // 本地缓存已过期清理时，自动重新合成
+        ensureDataDirs();
+        const synth = await synthesizeFishSpeech({
+          text: item.text,
+          config: { ...cfg, referenceId: item.referenceId || cfg.referenceId },
+        });
+        pruneCache();
+        const fileName = `tts_${Date.now().toString(36)}_${crypto.randomBytes(3).toString('hex')}${synth.ext}`;
+        const audioPath = path.join(CACHE_DIR, fileName);
+        fs.writeFileSync(audioPath, synth.buffer);
+        appendHistory({
+          text: item.text,
+          audioPath,
+          model: synth.model,
+          referenceId: synth.referenceId || '',
+          voiceName: item.voiceName || cfg.voiceName || '',
+          bytes: synth.bytes,
+          source: 'history-resynth',
+        });
+        playCachedFileAsync({
+          audioPath,
+          text: item.text,
+          model: synth.model,
+          referenceId: synth.referenceId,
+          bytes: synth.bytes,
+          source: 'history-resynth',
+          cfg,
+          proxyUsed: synth.proxyUsed,
+          emotionTags: synth.emotionTags || [],
+        });
+        sendJson(res, 200, { ok: true, fromCache: false, bytes: synth.bytes, state: buildState() });
+        return;
+      }
+
+      if (req.method === 'GET' && pathname === '/api/history/download') {
+        const id = String(url.searchParams.get('id') || '').trim();
+        const item = readHistory(MAX_HISTORY_ITEMS).find((h) => h.id === id);
+        if (!item || !item.hasAudio || !fs.existsSync(item.audioPath)) {
+          sendJson(res, 404, { ok: false, error: '该条历史音频文件不存在或已过期' });
+          return;
+        }
+        const fileName = buildFriendlyExportFilename(item);
+        const buf = fs.readFileSync(item.audioPath);
+        const ext = path.extname(item.audioPath).toLowerCase();
+        const mime = ext === '.wav' ? 'audio/wav' : (ext === '.opus' ? 'audio/ogg' : 'audio/mpeg');
+        res.writeHead(200, {
+          'Content-Type': mime,
+          'Content-Length': String(buf.length),
+          'Content-Disposition': `attachment; filename="fish-voice${ext}"; filename*=UTF-8''${encodeURIComponent(fileName)}`,
+          'Cache-Control': 'no-store',
+        });
+        res.end(buf);
+        return;
+      }
+
+      if (req.method === 'POST' && pathname === '/api/history/export') {
+        const body = await readJsonBody(req);
+        const id = String(body.id || '').trim();
+        const item = readHistory(MAX_HISTORY_ITEMS).find((h) => h.id === id);
+        if (!item || !item.hasAudio || !fs.existsSync(item.audioPath)) {
+          sendJson(res, 404, { ok: false, error: '该条历史音频文件不存在，可以先点重播重新生成后再导出' });
+          return;
+        }
+        ensureDataDirs();
+        const fileName = buildFriendlyExportFilename(item);
+        const destPath = path.join(EXPORTS_DIR, fileName);
+        fs.copyFileSync(item.audioPath, destPath);
+        if (body.reveal !== false) {
+          revealInFileManager(destPath, false);
+        }
+        sendJson(res, 200, { ok: true, fileName, exportPath: destPath });
+        return;
+      }
+
+      if (req.method === 'POST' && pathname === '/api/history/export-all') {
+        const body = await readJsonBody(req).catch(() => ({}));
+        const items = readHistory(MAX_HISTORY_ITEMS).filter((h) => h.hasAudio && fs.existsSync(h.audioPath));
+        if (items.length === 0) {
+          sendJson(res, 400, { ok: false, error: '当前没有可导出的本地历史音频' });
+          return;
+        }
+        ensureDataDirs();
+        let exported = 0;
+        for (const item of items) {
+          const destPath = path.join(EXPORTS_DIR, buildFriendlyExportFilename(item));
+          fs.copyFileSync(item.audioPath, destPath);
+          exported += 1;
+        }
+        if (body.reveal !== false) {
+          revealInFileManager(EXPORTS_DIR, true);
+        }
+        sendJson(res, 200, { ok: true, count: exported, exportsDir: EXPORTS_DIR });
+        return;
+      }
+
+      if (req.method === 'POST' && pathname === '/api/history/delete') {
+        const body = await readJsonBody(req);
+        const id = String(body.id || '').trim();
+        if (!id) {
+          sendJson(res, 400, { ok: false, error: '历史 ID 不能为空' });
+          return;
+        }
+        deleteHistoryItem(id);
+        sendJson(res, 200, { ok: true, state: buildState() });
+        return;
+      }
+
+      if (req.method === 'POST' && pathname === '/api/history/clear') {
+        await readJsonBody(req).catch(() => ({}));
+        clearHistory();
+        sendJson(res, 200, { ok: true, state: buildState() });
+        return;
+      }
+
+      if (req.method === 'POST' && pathname === '/api/speak-selection') {
+        const body = await readJsonBody(req);
+        const cfg = readConfig();
+        const cleaned = cleanMarkdownForSpeech(body.text || '', {
+          maxChars: Math.max(cfg.maxChars, 800),
+          skipCodeBlocks: cfg.skipCodeBlocks,
+        });
+        if (!cleaned) {
+          sendJson(res, 400, { ok: false, error: '未检测到可朗读的选中文本' });
+          return;
+        }
+        const cached = findCachedHistoryByText(cleaned, cfg.referenceId);
+        if (cached && cached.hasAudio) {
+          playCachedFileAsync({
+            audioPath: cached.audioPath,
+            text: cached.text,
+            model: cached.model,
+            referenceId: cached.referenceId,
+            bytes: cached.bytes,
+            source: 'selection-cache',
+            cfg,
+            proxyUsed: 'local-cache',
+          });
+          sendJson(res, 200, { ok: true, fromCache: true, bytes: cached.bytes, state: buildState() });
+          return;
+        }
+        ensureDataDirs();
+        const synth = await synthesizeFishSpeech({ text: cleaned, config: cfg });
+        if (synth.referenceId) {
+          rememberSavedVoice(synth.referenceId, {
+            name: cfg.voiceName || '',
+            incrementUse: true,
+            select: false,
+          });
+        }
+        pruneCache();
+        const fileName = `tts_${Date.now().toString(36)}_${crypto.randomBytes(3).toString('hex')}${synth.ext}`;
+        const audioPath = path.join(CACHE_DIR, fileName);
+        fs.writeFileSync(audioPath, synth.buffer);
+        appendHistory({
+          text: cleaned,
+          audioPath,
+          model: synth.model,
+          referenceId: synth.referenceId || '',
+          voiceName: cfg.voiceName || '',
+          bytes: synth.bytes,
+          source: 'selection-hotkey',
+        });
+        playCachedFileAsync({
+          audioPath,
+          text: synth.spokenText || cleaned,
+          model: synth.model,
+          referenceId: synth.referenceId,
+          bytes: synth.bytes,
+          source: 'selection-hotkey',
+          cfg,
+          proxyUsed: synth.proxyUsed,
+          emotionTags: synth.emotionTags || [],
+        });
+        sendJson(res, 200, { ok: true, fromCache: false, bytes: synth.bytes, state: buildState() });
         return;
       }
 
@@ -277,6 +627,10 @@ const server = http.createServer(async (req, res) => {
           ...(body.proxy && String(body.proxy).trim() ? { proxy: String(body.proxy).trim() } : {}),
           ...(Number.isFinite(Number(body.volume)) ? { volume: Math.min(1, Math.max(0, Number(body.volume))) } : {}),
           ...(Number.isFinite(Number(body.speed)) ? { speed: Math.min(2, Math.max(0.5, Number(body.speed))) } : {}),
+          ...(body.floatingSpeaker !== undefined ? { floatingSpeaker: Boolean(body.floatingSpeaker) } : {}),
+          ...(body.hotkey !== undefined ? { hotkey: String(body.hotkey).trim() || 'Alt+S' } : {}),
+          ...(body.hotkeyAction !== undefined ? { hotkeyAction: body.hotkeyAction === 'stop' ? 'stop' : 'pause' } : {}),
+          ...(body.autoEmotionTags !== undefined ? { autoEmotionTags: Boolean(body.autoEmotionTags) } : {}),
         };
         const rawText = String(body.text || '').trim() || '主人好呀，这是 Fish Voice 面板的语音试听测试~';
         const cleaned = cleanMarkdownForSpeech(rawText, { maxChars: 600, skipCodeBlocks: false });
@@ -294,44 +648,32 @@ const server = http.createServer(async (req, res) => {
             select: false,
           });
         }
-        pruneCache(30);
+        pruneCache();
         const fileName = `tts_${Date.now().toString(36)}_${crypto.randomBytes(3).toString('hex')}${synth.ext}`;
         const audioPath = path.join(CACHE_DIR, fileName);
         fs.writeFileSync(audioPath, synth.buffer);
 
-        const startedAt = new Date().toISOString();
-        writeJsonSafe(LAST_PLAY_PATH, {
-          status: 'playing',
-          startedAt,
-          model: synth.model,
-          referenceId: synth.referenceId || '(默认音色)',
-          proxyUsed: synth.proxyUsed,
-          bytes: synth.bytes,
+        appendHistory({
+          text: cleaned,
           audioPath,
-          textPreview: cleaned.slice(0, 120),
+          model: synth.model,
+          referenceId: synth.referenceId || '',
+          voiceName: String(body.voiceName || cfg.voiceName || '').trim(),
+          bytes: synth.bytes,
           source: 'studio-panel',
         });
 
-        playAudioFile(audioPath, {
-          volume: cfg.volume,
-          speed: cfg.speed,
-          interruptPrevious: cfg.interruptPrevious,
-        })
-          .then((playRes) => {
-            writeJsonSafe(LAST_PLAY_PATH, {
-              status: playRes.ok ? 'played' : 'interrupted',
-              startedAt,
-              finishedAt: new Date().toISOString(),
-              model: synth.model,
-              referenceId: synth.referenceId || '(默认音色)',
-              proxyUsed: synth.proxyUsed,
-              bytes: synth.bytes,
-              audioPath,
-              textPreview: cleaned.slice(0, 120),
-              source: 'studio-panel',
-            });
-          })
-          .catch(() => {});
+        playCachedFileAsync({
+          audioPath,
+          text: synth.spokenText || cleaned,
+          model: synth.model,
+          referenceId: synth.referenceId,
+          bytes: synth.bytes,
+          source: 'studio-panel',
+          cfg,
+          proxyUsed: synth.proxyUsed,
+          emotionTags: synth.emotionTags || [],
+        });
 
         sendJson(res, 200, {
           ok: true,
@@ -339,6 +681,7 @@ const server = http.createServer(async (req, res) => {
           model: synth.model,
           referenceId: synth.referenceId || '(默认音色)',
           proxyUsed: synth.proxyUsed,
+          emotionTags: synth.emotionTags || [],
           state: buildState(),
         });
         return;
@@ -365,11 +708,15 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, '127.0.0.1', () => {
   const addr = server.address();
-  const actualPort = addr && typeof addr === 'object' ? addr.port : PORT;
-  console.log(`[agy-fish-voice studio] listening on http://127.0.0.1:${actualPort}`);
+  actualListenPort = addr && typeof addr === 'object' ? addr.port : PORT;
+  console.log(`[agy-fish-voice studio] listening on http://127.0.0.1:${actualListenPort}`);
+  try {
+    syncSelectionDaemon(readConfig().readSelectionHotkey);
+  } catch {}
 });
 
 function shutdown() {
+  stopSelectionDaemon();
   server.close(() => process.exit(0));
 }
 
